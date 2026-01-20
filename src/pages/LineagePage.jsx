@@ -57,6 +57,15 @@ export default function LineagePage() {
     useEffect(() => {
         getDataset().then(data => {
             setDatasets(data);
+
+            // Check if there's a dataset ID in the URL parameter
+            const urlParams = new URLSearchParams(window.location.search);
+            const datasetParam = urlParams.get('dataset');
+
+            if (datasetParam) {
+                // Auto-select the dataset from URL parameter
+                setDatasetId(datasetParam);
+            }
         });
     }, []);
 

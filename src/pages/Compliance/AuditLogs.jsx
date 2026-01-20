@@ -4,6 +4,7 @@ import { FiUser, FiClock, FiFileText } from 'react-icons/fi';
 import Sidebar from '../../components/Sidebar';
 import Header from '../../components/Header';
 import SidebarToggle from '../../components/SidebarToggle';
+import { getAuditLogs } from '../../services/complianceApi';
 
 function AuditLogs() {
     const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth >= 1024);
@@ -18,7 +19,7 @@ function AuditLogs() {
         const query = searchQuery.toLowerCase();
         return (
             log.user?.toLowerCase().includes(query) ||
-            log.action?.toLowerCase().includes(query) ||
+
             log.resource?.toLowerCase().includes(query) ||
             log.status?.toLowerCase().includes(query) ||
             log.timestamp?.toLowerCase().includes(query)
@@ -26,52 +27,18 @@ function AuditLogs() {
     });
 
     useEffect(() => {
-        // Mock audit logs data
-        setTimeout(() => {
-            setLogs([
-                {
-                    id: 1,
-                    timestamp: '2026-01-10 18:30:00',
-                    user: 'john.doe@datavista.com',
-                    action: 'Created Policy',
-                    resource: 'POL-003: Data Retention Policy',
-                    status: 'success'
-                },
-                {
-                    id: 2,
-                    timestamp: '2026-01-10 16:45:00',
-                    user: 'jane.smith@datavista.com',
-                    action: 'Updated Policy',
-                    resource: 'POL-001: Customer Data Access',
-                    status: 'success'
-                },
-                {
-                    id: 3,
-                    timestamp: '2026-01-10 14:20:00',
-                    user: 'admin@datavista.com',
-                    action: 'Deleted Dataset Assignment',
-                    resource: 'Dataset: orders_2024',
-                    status: 'success'
-                },
-                {
-                    id: 4,
-                    timestamp: '2026-01-10 12:15:00',
-                    user: 'officer@datavista.com',
-                    action: 'Viewed Violations',
-                    resource: 'Violations Dashboard',
-                    status: 'success'
-                },
-                {
-                    id: 5,
-                    timestamp: '2026-01-10 10:00:00',
-                    user: 'unauthorized@example.com',
-                    action: 'Attempted Access',
-                    resource: 'POL-002: PII Masking',
-                    status: 'failed'
-                }
-            ]);
-            setLoading(false);
-        }, 300);
+        const fetchAuditLogs = async () => {
+            try {
+                const response = await getAuditLogs();
+                setLogs(response.data);
+            } catch (error) {
+                console.error('Error fetching audit logs:', error);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchAuditLogs();
     }, []);
 
     const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
@@ -125,7 +92,7 @@ function AuditLogs() {
                                         <tr>
                                             <th scope="col" className="col-date">Timestamp</th>
                                             <th scope="col" className="col-name">User</th>
-                                            <th scope="col" className="col-type">Action</th>
+
                                             <th scope="col" className="col-name">Resource</th>
                                             <th scope="col" className="col-status">Status</th>
                                         </tr>
@@ -136,7 +103,15 @@ function AuditLogs() {
                                                 <td className="whitespace-nowrap col-date">
                                                     <div className="flex items-center gap-2">
                                                         <FiClock size={14} className="text-muted-foreground" />
-                                                        {log.timestamp}
+                                                        {new Date(log.timestamp).toLocaleString('en-US', {
+                                                            month: 'short',
+                                                            day: '2-digit',
+                                                            year: 'numeric',
+                                                            hour: '2-digit',
+                                                            minute: '2-digit',
+                                                            second: '2-digit',
+                                                            hour12: false
+                                                        }).replace(/,/g, '')}
                                                     </div>
                                                 </td>
                                                 <td className="col-name">
@@ -145,7 +120,7 @@ function AuditLogs() {
                                                         {log.user}
                                                     </div>
                                                 </td>
-                                                <td className="font-medium col-type">{log.action}</td>
+
                                                 <td className="col-name">
                                                     <div className="flex items-center gap-2">
                                                         <FiFileText size={14} className="text-muted-foreground" />
@@ -169,15 +144,23 @@ function AuditLogs() {
                     <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div className="bg-card rounded-lg p-4 shadow-sm">
                             <p className="text-sm text-muted-foreground mb-1">Total Activities</p>
-                            <p className="text-2xl font-bold text-foreground">127</p>
-                        </div>
-                        <div className="bg-card rounded-lg p-4 shadow-sm">
-                            <p className="text-sm text-muted-foreground mb-1">Today's Activities</p>
                             <p className="text-2xl font-bold text-foreground">{logs.length}</p>
                         </div>
                         <div className="bg-card rounded-lg p-4 shadow-sm">
+                            <p className="text-sm text-muted-foreground mb-1">Today's Activities</p>
+                            <p className="text-2xl font-bold text-foreground">
+                                {logs.filter(log => {
+                                    const logDate = new Date(log.timestamp).toLocaleDateString();
+                                    const today = new Date().toLocaleDateString();
+                                    return logDate === today;
+                                }).length}
+                            </p>
+                        </div>
+                        <div className="bg-card rounded-lg p-4 shadow-sm">
                             <p className="text-sm text-muted-foreground mb-1">Failed Actions</p>
-                            <p className="text-2xl font-bold text-red-600">1</p>
+                            <p className="text-2xl font-bold text-red-600">
+                                {logs.filter(log => log.status?.toLowerCase() === 'failed').length}
+                            </p>
                         </div>
                     </div>
                 </div>

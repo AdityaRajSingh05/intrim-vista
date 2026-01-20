@@ -45,7 +45,7 @@ function PolicyList({ policies, onEdit, onDelete, loading }) {
                             <th scope="col" className="col-name">Name</th>
                             <th scope="col" className="col-type">Type</th>
                             <th scope="col" className="col-status">Status</th>
-                            <th scope="col" className="col-count">Datasets</th>
+
                             <th scope="col" className="col-count">Violations</th>
                             <th scope="col" className="col-date">Last Reviewed</th>
                             {hasActions && <th scope="col" className="col-actions">Actions</th>}
@@ -66,7 +66,6 @@ function PolicyList({ policies, onEdit, onDelete, loading }) {
                                         {policy.status}
                                     </span>
                                 </td>
-                                <td className="col-count">{policy.datasets?.length || 0}</td>
                                 <td className="col-count">
                                     {policy.violations > 0 ? (
                                         <span className="inline-flex items-center gap-1 text-red-600">
@@ -77,7 +76,13 @@ function PolicyList({ policies, onEdit, onDelete, loading }) {
                                         <span className="text-green-600">0</span>
                                     )}
                                 </td>
-                                <td className="col-date">{new Date(policy.lastReviewed).toLocaleDateString()}</td>
+                                <td className="whitespace-nowrap col-date">
+                                    {new Date(policy.lastReviewed).toLocaleDateString('en-US', {
+                                        month: 'short',
+                                        day: '2-digit',
+                                        year: 'numeric'
+                                    }).replace(/,/g, '')}
+                                </td>
                                 {hasActions && (
                                     <td className="col-actions">
                                         <div className="flex items-center justify-end gap-2">

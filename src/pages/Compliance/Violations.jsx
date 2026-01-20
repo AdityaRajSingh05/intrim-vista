@@ -4,14 +4,13 @@ import { FiAlertCircle, FiCheckCircle, FiClock } from 'react-icons/fi';
 import Sidebar from '../../components/Sidebar';
 import Header from '../../components/Header';
 import SidebarToggle from '../../components/SidebarToggle';
-import ViolationDetails from '../../components/violations/ViolationDetails';
+import { getViolations } from '../../services/complianceApi';
 
 function Violations() {
     const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth >= 1024);
     const [violations, setViolations] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
-    const [selectedViolation, setSelectedViolation] = useState(null);
 
     // Filter violations based on search query
     const filteredViolations = violations.filter(violation => {
@@ -29,74 +28,22 @@ function Violations() {
     });
 
     useEffect(() => {
-        // Mock violations data
-        setTimeout(() => {
-            setViolations([
-                {
-                    id: 1,
-                    policyId: 'POL-001',
-                    policyName: 'Customer Data Access',
-                    dataset: 'customer_data',
-                    violationType: 'Unauthorized Access',
-                    severity: 'High',
-                    timestamp: '2026-01-10 18:00:00',
-                    status: 'Open',
-                    description: 'User accessed customer PII without proper authorization'
-                },
-                {
-                    id: 2,
-                    policyId: 'POL-002',
-                    policyName: 'PII Masking',
-                    dataset: 'user_profiles',
-                    violationType: 'Data Exposure',
-                    severity: 'Critical',
-                    timestamp: '2026-01-10 15:30:00',
-                    status: 'Open',
-                    description: 'Unmasked PII data found in query results'
-                },
-                {
-                    id: 3,
-                    policyId: 'POL-003',
-                    policyName: 'Data Retention',
-                    dataset: 'archive_logs',
-                    violationType: 'Retention Breach',
-                    severity: 'Medium',
-                    timestamp: '2026-01-09 10:00:00',
-                    status: 'Resolved',
-                    description: 'Data retained beyond policy-defined period'
-                }
-            ]);
-            setLoading(false);
-        }, 300);
+        const fetchViolations = async () => {
+            try {
+                const response = await getViolations();
+                setViolations(response.data);
+            } catch (error) {
+                console.error('Error fetching violations:', error);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchViolations();
     }, []);
 
     const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
     const closeSidebar = () => setSidebarOpen(false);
-
-    const handleResolveViolation = (violationId) => {
-        // Update the violation status
-        setViolations(prevViolations =>
-            prevViolations.map(v =>
-                v.id === violationId
-                    ? {
-                        ...v,
-                        status: 'Resolved',
-                        resolvedAt: new Date().toLocaleString('en-US', {
-                            year: 'numeric',
-                            month: '2-digit',
-                            day: '2-digit',
-                            hour: '2-digit',
-                            minute: '2-digit'
-                        }),
-                        resolvedBy: 'Current User' // In real app, get from auth context
-                    }
-                    : v
-            )
-        );
-
-        // Close the modal
-        setSelectedViolation(null);
-    };
 
     const getSeverityColor = (severity) => {
         const colors = {
@@ -209,7 +156,6 @@ function Violations() {
                                             <th scope="col" className="col-status">Severity</th>
                                             <th scope="col" className="col-date">Timestamp</th>
                                             <th scope="col" className="col-status">Status</th>
-                                            <th scope="col" className="col-actions">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -228,20 +174,19 @@ function Violations() {
                                                         {violation.severity}
                                                     </span>
                                                 </td>
-                                                <td className="whitespace-nowrap text-sm col-date">{violation.timestamp}</td>
+                                                <td className="whitespace-nowrap text-sm col-date">
+                                                    {violation.timestamp ? (
+                                                        violation.timestamp.replace(' ', ' ')
+                                                    ) : violation.resolvedAt ? (
+                                                        violation.resolvedAt
+                                                    ) : (
+                                                        'N/A'
+                                                    )}
+                                                </td>
                                                 <td className="col-status">
                                                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusColor(violation.status)}`}>
                                                         {violation.status}
                                                     </span>
-                                                </td>
-                                                <td className="col-actions">
-                                                    <button
-                                                        className="text-sm text-primary hover:underline"
-                                                        title="View details"
-                                                        onClick={() => setSelectedViolation(violation)}
-                                                    >
-                                                        View Details
-                                                    </button>
                                                 </td>
                                             </tr>
                                         ))}
@@ -251,15 +196,6 @@ function Violations() {
                         )}
                     </div>
                 </div>
-
-                {/* Violation Details Modal */}
-                {selectedViolation && (
-                    <ViolationDetails
-                        violation={selectedViolation}
-                        onClose={() => setSelectedViolation(null)}
-                        onResolve={handleResolveViolation}
-                    />
-                )}
             </main>
         </div>
     );

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
+import { api } from '../services/api';
 import Sidebar from '../components/Sidebar';
 import Header from '../components/Header';
 import SidebarToggle from '../components/SidebarToggle';
@@ -15,7 +15,7 @@ const Dashboard = () => {
     useEffect(() => {
         const fetchDatasets = async () => {
             try {
-                const response = await axios.get("http://localhost:3000/datasets");
+                const response = await api.getDatasets();
                 setDatasets(response.data);
             } catch (error) {
                 console.error("Error fetching datasets:", error);
@@ -36,11 +36,11 @@ const Dashboard = () => {
 
                 <main className="flex-1 p-8">
                     <div className="max-w-7xl mx-auto">
-                        
+
                         {/* Header Section with Navigation Button */}
                         <div className="flex justify-between items-center mb-8">
                             <h1 className="text-2xl font-bold text-[#1e293b]">Data Steward Dashboard</h1>
-                            <button 
+                            <button
                                 onClick={() => navigate('/register')}
                                 className="flex items-center gap-2 bg-[#3b82f6] text-white px-4 py-2 rounded-lg font-semibold shadow-sm hover:bg-blue-700 transition-all cursor-pointer"
                             >
@@ -114,11 +114,10 @@ const Dashboard = () => {
                                                 <td className="px-8 py-6 text-slate-600">{ds.domain || "Sales"}</td>
                                                 <td className="px-8 py-6">
                                                     {/* Classification: Pure simple text colors matching your Quality page style */}
-                                                    <span className={`font-bold uppercase text-xs tracking-wider ${
-                                                        ds.classification === 'Sensitive' ? 'text-[#ef4444]' : 
-                                                        ds.classification === 'Confidential' ? 'text-[#f59e0b]' : 
-                                                        ds.classification === 'Internal' ? 'text-[#22c55e]' : 'text-slate-600'
-                                                    }`}>
+                                                    <span className={`font-bold uppercase text-xs tracking-wider ${ds.classification === 'SENSITIVE' || ds.classification === 'Sensitive' ? 'text-[#ef4444]' :
+                                                        ds.classification === 'CONFIDENTIAL' || ds.classification === 'Confidential' ? 'text-[#f59e0b]' :
+                                                            ds.classification === 'INTERNAL' || ds.classification === 'Internal' ? 'text-[#22c55e]' : 'text-slate-600'
+                                                        }`}>
                                                         {ds.classification}
                                                     </span>
                                                 </td>

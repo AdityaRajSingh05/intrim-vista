@@ -154,21 +154,97 @@
 
 
 // NEW CODE QUALITY:-
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Sidebar from '../components/Sidebar';
 import Header from '../components/Header';
 import SidebarToggle from '../components/SidebarToggle';
 import { FiRefreshCw, FiDownload, FiSearch, FiAlertCircle, FiActivity, FiCheckCircle } from 'react-icons/fi';
+import { getQualityRules } from '../services/qualityApi';
+import { api } from '../services/api';
+import toast from 'react-hot-toast';
 
 const DataQualityDashboard = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+    const [qualityRules, setQualityRules] = useState([]);
+    const [datasets, setDatasets] = useState([]);
+    const [selectedDataset, setSelectedDataset] = useState('');
+    const [loading, setLoading] = useState(true);
 
-    const qualityRules = [
-        { id: 'RULE-101', field: 'vendor_code', score: '45%', status: 'FAIL', detail: 'Duplicate vendor entries (204 rows).' },
-        { id: 'RULE-102', field: 'info_json.score', score: '45%', status: 'FAIL', detail: 'Value format mismatch in 12% of records.' },
-        { id: 'RULE-103', field: 'customer_id', score: '98%', status: 'PASS', detail: 'Unique constraint satisfied.' },
-        { id: 'RULE-104', field: 'creation_date', score: '100%', status: 'PASS', detail: 'No null values detected.' },
-    ];
+    useEffect(() => {
+        const fetchData = async () => {
+            try {
+                const [rulesResponse, datasetsResponse] = await Promise.all([
+                    getQualityRules(),
+                    api.getDatasets()
+                ]);
+                setQualityRules(rulesResponse.data);
+                setDatasets(datasetsResponse.data);
+            } catch (error) {
+                console.error('Error fetching data:', error);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchData();
+    }, []);
+
+    // Filter rules by selected dataset
+    const filteredRules = selectedDataset
+        ? qualityRules.filter(rule => String(rule.dataset_id) === String(selectedDataset))
+        : qualityRules;
+
+    // Download CSV handler
+    const handleDownloadCSV = () => {
+        if (filteredRules.length === 0) {
+            toast.error('No quality rules to download');
+            return;
+        }
+
+        const csvHeaders = ['Rule ID', 'Field Name', 'Score', 'Status', 'Diagnostic Detail'];
+        const csvRows = filteredRules.map(rule => [
+            rule.id,
+            rule.field,
+            rule.score,
+            rule.status,
+            rule.detail
+        ]);
+
+        const csvContent = [
+            csvHeaders.join(','),
+            ...csvRows.map(row => row.map(cell => `"${cell}"`).join(','))
+        ].join('\n');
+
+        const blob = new Blob([csvContent], { type: 'text/csv' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const filename = selectedDataset
+            ? `quality_rules_${datasets.find(d => String(d.id) === String(selectedDataset))?.name || 'dataset'}.csv`
+            : 'quality_rules_all.csv';
+        a.download = filename;
+        a.click();
+        window.URL.revokeObjectURL(url);
+        toast.success('CSV downloaded successfully!');
+    };
+
+    // Re-run scan handler
+    const handleRerunScan = async () => {
+        toast.loading('Re-running quality scan...');
+        setLoading(true);
+        try {
+            const response = await getQualityRules();
+            setQualityRules(response.data);
+            toast.dismiss();
+            toast.success('Quality scan completed!');
+        } catch (error) {
+            toast.dismiss();
+            toast.error('Failed to re-run scan');
+            console.error('Error re-running scan:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     return (
         <div className="flex min-h-screen bg-[#f8fafc] font-inter">
@@ -182,31 +258,61 @@ const DataQualityDashboard = () => {
 
                 <main className="flex-1 p-8">
                     <div className="max-w-7xl mx-auto">
-                        
+
                         {/* Header Section */}
                         <div className="flex justify-between items-center mb-8">
                             <div>
                                 <h1 className="text-2xl font-bold text-[#1e293b]">Data Quality Dashboard</h1>
-                                <p className="text-slate-500 text-sm mt-1">Batch ID: Customer_Data_Batch_#080126</p>
+                                <p className="text-slate-500 text-sm mt-1">
+                                    {selectedDataset
+                                        ? `Showing rules for: ${datasets.find(d => String(d.id) === String(selectedDataset))?.name || 'Unknown'}`
+                                        : 'Select a dataset to view quality rules'
+                                    }
+                                </p>
                             </div>
                             <div className="flex gap-3">
-                                <button className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-lg font-semibold shadow-sm hover:bg-slate-50 transition-all cursor-pointer">
+                                <button
+                                    onClick={handleDownloadCSV}
+                                    className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-lg font-semibold shadow-sm hover:bg-slate-50 transition-all cursor-pointer"
+                                >
                                     <FiDownload /> Download CSV
                                 </button>
-                                <button className="flex items-center gap-2 bg-[#22c55e] text-white px-4 py-2 rounded-lg font-semibold shadow-sm hover:bg-green-600 transition-all cursor-pointer">
-                                    <FiRefreshCw /> Re-run Scan
+                                <button
+                                    onClick={handleRerunScan}
+                                    disabled={loading}
+                                    className="flex items-center gap-2 bg-[#22c55e] text-white px-4 py-2 rounded-lg font-semibold shadow-sm hover:bg-green-600 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    <FiRefreshCw className={loading ? 'animate-spin' : ''} /> Re-run Scan
                                 </button>
                             </div>
                         </div>
 
-                        {/* Metric Cards - Matches your Dashboard.jsx exactly */}
+                        {/* Dataset Selector */}
+                        <div className="mb-6 max-w-sm">
+                            <select
+                                value={selectedDataset}
+                                onChange={(e) => setSelectedDataset(e.target.value)}
+                                className="w-full p-3 bg-white border border-slate-200 rounded-lg shadow-sm focus:ring-2 focus:ring-blue-500 text-slate-700"
+                            >
+                                <option value="">-- Select Dataset --</option>
+                                {datasets.map(ds => (
+                                    <option key={ds.id} value={ds.id}>{ds.name}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* Metric Cards - Dynamic based on selected dataset */}
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                             <div className="bg-white p-8 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-6">
                                 <div className="w-14 h-14 bg-[#fff1f2] text-[#f43f5e] rounded-xl flex items-center justify-center">
                                     <FiAlertCircle className="w-7 h-7" />
                                 </div>
                                 <div>
-                                    <div className="text-4xl font-bold text-slate-800">45%</div>
+                                    <div className="text-4xl font-bold text-slate-800">
+                                        {filteredRules.length > 0
+                                            ? Math.round((filteredRules.filter(r => r.status === 'PASS').length / filteredRules.length) * 100)
+                                            : 0}%
+                                    </div>
                                     <div className="text-slate-500 font-medium">Health Index</div>
                                 </div>
                             </div>
@@ -216,8 +322,8 @@ const DataQualityDashboard = () => {
                                     <FiActivity className="w-7 h-7" />
                                 </div>
                                 <div>
-                                    <div className="text-4xl font-bold text-slate-800">10,001</div>
-                                    <div className="text-slate-500 font-medium">Records Scanned</div>
+                                    <div className="text-4xl font-bold text-slate-800">{filteredRules.length}</div>
+                                    <div className="text-slate-500 font-medium">Active Rules</div>
                                 </div>
                             </div>
 
@@ -226,7 +332,9 @@ const DataQualityDashboard = () => {
                                     <FiCheckCircle className="w-7 h-7" />
                                 </div>
                                 <div>
-                                    <div className="text-4xl font-bold text-slate-800">02</div>
+                                    <div className="text-4xl font-bold text-slate-800">
+                                        {filteredRules.filter(r => r.status === 'FAIL').length.toString().padStart(2, '0')}
+                                    </div>
                                     <div className="text-slate-500 font-medium">Failed Rules</div>
                                 </div>
                             </div>
@@ -250,30 +358,38 @@ const DataQualityDashboard = () => {
                                         </tr>
                                     </thead>
                                     <tbody className="text-slate-700">
-                                        {qualityRules.map((rule, idx) => (
-                                            <tr key={idx} className="border-b border-slate-50 last:border-0">
-                                                <td className="px-8 py-6 text-slate-500">{rule.id}</td>
-                                                <td className="px-8 py-6 font-semibold text-slate-800">{rule.field}</td>
-                                                
-                                                {/* Score Column - Just plain bold text */}
-                                                <td className={`px-8 py-6 font-semibold ${
-                                                    rule.status === 'FAIL' ? 'text-[#ef4444]' : 'text-[#22c55e]'
-                                                }`}>
-                                                    {rule.score}
+                                        {filteredRules.length === 0 ? (
+                                            <tr>
+                                                <td colSpan="5" className="px-8 py-12 text-center text-slate-500">
+                                                    {selectedDataset
+                                                        ? 'No quality rules found for this dataset.'
+                                                        : 'Select a dataset to view quality rules.'}
                                                 </td>
-
-                                                {/* Status Column - Plain text matching Dashboard "Classification" style */}
-                                                <td className="px-8 py-6">
-                                                    <span className={`font-semibold ${
-                                                        rule.status === 'FAIL' ? 'text-[#ef4444]' : 'text-[#22c55e]'
-                                                    }`}>
-                                                        {rule.status}
-                                                    </span>
-                                                </td>
-
-                                                <td className="px-8 py-6 text-slate-600">{rule.detail}</td>
                                             </tr>
-                                        ))}
+                                        ) : (
+                                            filteredRules.map((rule, idx) => (
+                                                <tr key={idx} className="border-b border-slate-50 last:border-0">
+                                                    <td className="px-8 py-6 text-slate-500">{rule.id}</td>
+                                                    <td className="px-8 py-6 font-semibold text-slate-800">{rule.field}</td>
+
+                                                    {/* Score Column - Just plain bold text */}
+                                                    <td className={`px-8 py-6 font-semibold ${rule.status === 'FAIL' ? 'text-[#ef4444]' : 'text-[#22c55e]'
+                                                        }`}>
+                                                        {rule.score}
+                                                    </td>
+
+                                                    {/* Status Column - Plain text matching Dashboard "Classification" style */}
+                                                    <td className="px-8 py-6">
+                                                        <span className={`font-semibold ${rule.status === 'FAIL' ? 'text-[#ef4444]' : 'text-[#22c55e]'
+                                                            }`}>
+                                                            {rule.status}
+                                                        </span>
+                                                    </td>
+
+                                                    <td className="px-8 py-6 text-slate-600">{rule.detail}</td>
+                                                </tr>
+                                            ))
+                                        )}
                                     </tbody>
                                 </table>
                             </div>

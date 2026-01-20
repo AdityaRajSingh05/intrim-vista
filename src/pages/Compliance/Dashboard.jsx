@@ -4,6 +4,8 @@ import { FiShield, FiAlertCircle, FiCheckCircle, FiTrendingUp } from 'react-icon
 import Sidebar from '../../components/Sidebar';
 import Header from '../../components/Header';
 import SidebarToggle from '../../components/SidebarToggle';
+import { getPolicies } from '../../services/governanceApi';
+import { getViolations, getAuditLogs } from '../../services/complianceApi';
 
 function ComplianceDashboard() {
     const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth >= 1024);
@@ -17,44 +19,105 @@ function ComplianceDashboard() {
     const [activities, setActivities] = useState([]);
 
     useEffect(() => {
-        // Load dashboard stats (mock data for now)
-        setStats({
-            totalPolicies: 3,
-            activePolicies: 2,
-            totalViolations: 2,
-            complianceRate: 66.7
-        });
+        const fetchDashboardData = async () => {
+            try {
+                // Fetch all required data in parallel
+                const [policiesRes, violationsRes, auditLogsRes] = await Promise.all([
+                    getPolicies(), // Changed from getPolicyStats to calculate correctly here
+                    getViolations(),
+                    getAuditLogs()
+                ]);
 
-        // Load recent activities
-        setActivities([
-            {
-                id: 1,
-                type: 'violation',
-                icon: 'alert',
-                iconColor: 'text-red-600',
-                title: 'Policy Violation Detected',
-                description: 'Customer Data Access - POL-001',
-                time: '2 hours ago'
-            },
-            {
-                id: 2,
-                type: 'policy',
-                icon: 'check',
-                iconColor: 'text-green-600',
-                title: 'New Policy Activated',
-                description: 'Data Retention Policy - POL-003',
-                time: '5 hours ago'
-            },
-            {
-                id: 3,
-                type: 'audit',
-                icon: 'shield',
-                iconColor: 'text-blue-600',
-                title: 'Compliance Audit Completed',
-                description: 'Q4 2025 GDPR Audit',
-                time: '1 day ago'
+                // 1. Update Stats
+                const policies = policiesRes.data;
+                const violations = violationsRes.data;
+                const auditLogs = auditLogsRes.data;
+
+                const totalPolicies = policies.length;
+                const activePolicies = policies.filter(p => p.status === 'Active').length;
+
+                // Identify unique policies that have open violations
+                const policiesWithOpenViolations = new Set(
+                    violations.filter(v => v.status === 'Open').map(v => v.policyId)
+                );
+
+                // Compliance Rate = Percentage of active policies without open violations
+                // If no active policies, default to 100%
+                let complianceRate = 100;
+                if (activePolicies > 0) {
+                    const compliantPolicies = activePolicies - policiesWithOpenViolations.size;
+                    complianceRate = ((compliantPolicies / activePolicies) * 100).toFixed(1);
+                }
+
+                setStats({
+                    totalPolicies,
+                    activePolicies,
+                    totalViolations: violations.length,
+                    complianceRate
+                });
+
+                // 2. Build Recent Activity
+                const formatTime = (isoString) => {
+                    if (!isoString) return '';
+                    const date = new Date(isoString);
+                    // Format: Jan 20 2026 15:36:45
+                    return date.toLocaleString('en-US', {
+                        month: 'short',
+                        day: '2-digit',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                        hour12: false
+                    }).replace(/,/g, '');
+                };
+
+                const getActionTitle = (action) => {
+                    const map = {
+                        'Created Dataset': 'Dataset Registration',
+                        'Updated Dataset': 'Dataset Metadata Update',
+                        'Deleted Dataset': 'Dataset Removal',
+                        'User Login': 'System Access',
+                        'Created Policy': 'Policy Enactment'
+                    };
+                    return map[action] || action;
+                };
+
+                // Merge Violations and Audit Logs
+                const violationActivities = violations.map(v => ({
+                    id: `viol-${v.id}`,
+                    type: 'violation',
+                    icon: 'alert',
+                    iconColor: 'text-red-600',
+                    title: 'Compliance Violation Detected',
+                    description: `${v.policyName} - ${v.violationType}`,
+                    rawTime: new Date(v.timestamp).getTime(),
+                    time: formatTime(v.timestamp)
+                }));
+
+                const auditActivities = auditLogs.map(log => ({
+                    id: `audit-${log.id || Math.random()}`,
+                    type: 'audit',
+                    icon: 'shield',
+                    iconColor: 'text-blue-600', // Professional blue
+                    title: getActionTitle(log.action),
+                    description: `${log.user} • ${log.resource}`,
+                    rawTime: new Date(log.timestamp).getTime() || Date.now(),
+                    time: formatTime(log.timestamp)
+                }));
+
+                const allActivities = [...violationActivities, ...auditActivities]
+                    .sort((a, b) => b.rawTime - a.rawTime)
+                    .slice(0, 5);
+
+                setActivities(allActivities);
+
+            } catch (error) {
+                console.error('Error fetching dashboard data:', error);
             }
-        ]);
+        };
+
+        fetchDashboardData();
     }, []);
 
     const toggleSidebar = () => setSidebarOpen(!sidebarOpen);

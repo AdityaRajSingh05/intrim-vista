@@ -325,6 +325,8 @@ const LoginPage = () => {
       const userRole = result.user?.role || 'data_steward';
       if (userRole === 'compliance_officer') {
         navigate('/compliance-dashboard');
+      } else if (userRole === 'governance_admin') {
+        navigate('/governance');
       } else {
         navigate('/dashboard');
       }
